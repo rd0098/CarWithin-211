@@ -22,6 +22,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # MFi 身份不进仓库（.gitignore 挡着 *.p7b/*.cer/*.x963），构建时从 secret 落盘。
+      - name: Materialize MFi identity
+        env:
+          IDENTITY_B64: ${{ secrets.MFI_IDENTITY_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${IDENTITY_B64:-}" ]; then
+            mkdir -p App/BundledIdentity
+            echo "$IDENTITY_B64" | base64 -d > /tmp/identity.zip
+            unzip -o -q /tmp/identity.zip -d App/BundledIdentity
+            ls -l App/BundledIdentity
+          else
+            echo "::warning::MFI_IDENTITY_B64 未配置，App 能编译但起不了 CarPlay 会话"
+          fi
       - name: Generate Xcode project
         run: python3 Tools/generate_project.py
       - name: Build (unsigned, arm64 device)
