@@ -1,0 +1,51 @@
+name: build-unsigned-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  verify:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Motorcycle protocol smoke test
+        run: bash Tools/test_motorcycle.sh
+
+  build:
+    needs: verify
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate Xcode project
+        run: python3 Tools/generate_project.py
+      - name: Build (unsigned, arm64 device)
+        run: |
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build/source \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
+            build
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/source/Build/Products/Release-iphoneos/TDSCarKit.app/Info.plist)
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' build/source/Build/Products/Release-iphoneos/TDSCarKit.app/Info.plist)
+          mkdir -p out/Payload
+          cp -R build/source/Build/Products/Release-iphoneos/TDSCarKit.app out/Payload/
+          cd out
+          zip -qry "CarWithin-${VERSION}-${BUILD}-peugeot211-unsigned.ipa" Payload
+          shasum -a 256 ./*.ipa | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-peugeot211-unsigned-ipa
+          path: |
+            out/*.ipa
+            out/SHA256SUMS
+          if-no-files-found: error
