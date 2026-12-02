@@ -17,6 +17,8 @@ jobs:
   build:
     needs: verify
     runs-on: macos-15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -63,3 +65,14 @@ jobs:
             out/*.ipa
             out/SHA256SUMS
           if-no-files-found: error
+      # 本机取 artifact 的 blob 域名解析不稳，额外推一个 artifact 分支，用 git 取回。
+      - name: Publish IPA to artifact branch
+        run: |
+          set -euo pipefail
+          mkdir -p pub && cd pub
+          cp ../out/*.ipa ../out/SHA256SUMS .
+          git init -q
+          git checkout -q -b artifact
+          git add .
+          git -c user.name=carwithin-ci -c user.email=ci@users.noreply.github.com commit -qm "build ${GITHUB_RUN_NUMBER}"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" artifact
